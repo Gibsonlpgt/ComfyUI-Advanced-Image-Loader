@@ -1,0 +1,17 @@
+[project]
+name = "advanced-image-loader"
+version = "1.0.0"
+description = "Advanced image loading, resizing, resolution planning, masks and optional VAE latent encoding for ComfyUI"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [{ name = "Gibster" }]
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/Gibsonlpgt/ComfyUI-Advanced-Image-Loader"
+Documentation = "https://github.com/Gibsonlpgt/ComfyUI-Advanced-Image-Loader#readme"
+"Bug Tracker" = "https://github.com/Gibsonlpgt/ComfyUI-Advanced-Image-Loader/issues"
+
+[tool.comfy]
+PublisherId = "Gibster"
+DisplayName = "Advanced Image Loader"
