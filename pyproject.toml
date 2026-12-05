@@ -13,5 +13,5 @@ Documentation = "https://github.com/Gibsonlpgt/ComfyUI-Advanced-Image-Loader#rea
 "Bug Tracker" = "https://github.com/Gibsonlpgt/ComfyUI-Advanced-Image-Loader/issues"
 
 [tool.comfy]
-PublisherId = "Gibster"
+PublisherId = "gibster"
 DisplayName = "Advanced Image Loader"
