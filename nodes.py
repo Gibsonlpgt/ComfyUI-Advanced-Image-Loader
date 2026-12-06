@@ -46,7 +46,13 @@ class AdvancedImageLoader:
     @classmethod
     def INPUT_TYPES(cls):
         native = comfy_nodes.LoadImage.INPUT_TYPES()
-        image_widget = native["required"]["image"]
+        # Do not inherit native LoadImage's first-image auto-selection.
+        # A new node must start without choosing someone's personal image.
+        native_choices, native_options = native["required"]["image"]
+        image_widget = (
+            ["None", *[name for name in native_choices if name != "None"]],
+            {**native_options, "default": "None"},
+        )
         return {
             "required": {
                 "image": image_widget,
@@ -168,6 +174,8 @@ class AdvancedImageLoader:
 
     @classmethod
     def VALIDATE_INPUTS(cls, image, **kwargs):
+        if not image or image == "None":
+            return "Select an image before running Advanced Image Loader."
         return comfy_nodes.LoadImage.VALIDATE_INPUTS(image)
 
     @classmethod
@@ -266,6 +274,8 @@ class AdvancedImageLoader:
         custom_height,
         vae=None,
     ):
+        if not image or image == "None":
+            raise ValueError("Select an image before running Advanced Image Loader.")
         image_tensor, mask = comfy_nodes.LoadImage().load_image(image)
         source_height = int(image_tensor.shape[1])
         source_width = int(image_tensor.shape[2])
@@ -302,7 +312,7 @@ class AdvancedImageLoader:
             mode_description = "Match Source"
 
         preview = (
-            f"ADVANCED IMAGE LOADER v1.0.0\n"
+            f"ADVANCED IMAGE LOADER v1.0.1\n"
             f"Source image: {source_width} x {source_height}\n"
             f"Original aspect ratio: {source_ratio} (width/height: {source_width / source_height:.4f})\n"
             f"Resolution mode: {mode_description}\n"
