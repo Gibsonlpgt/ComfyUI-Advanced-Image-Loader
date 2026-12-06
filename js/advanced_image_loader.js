@@ -122,7 +122,7 @@ function parseImageValue(v) {
 
 async function loadDims(node) {
     const imageWidget = node.widgets?.find((w) => w.name === "image");
-    if (!imageWidget || !imageWidget.value) {
+    if (!imageWidget || !imageWidget.value || imageWidget.value === "None") {
         node.ailSourceDims = null;
         node.ailSourceUrl = null;
         node.ailPreview = null;
@@ -178,7 +178,7 @@ function updatePreview(node) {
 
     if (!src) {
         node.ailPreview = {
-            heading: "ADVANCED IMAGE LOADER v1.0.0",
+            heading: "ADVANCED IMAGE LOADER v1.0.1",
             sourceText: "No image selected",
             sourceRatioText: "Original Ratio: —",
             outputRatioText: "Output Ratio: —",
@@ -217,7 +217,7 @@ function updatePreview(node) {
     const ratioStatus = getRatioStatus(src.width, src.height, outW, outH, alignment);
 
     node.ailPreview = {
-        heading: "ADVANCED IMAGE LOADER v1.0.0",
+        heading: "ADVANCED IMAGE LOADER v1.0.1",
         sourceText: `Source: ${src.width} x ${src.height}`,
         sourceRatioText: `Original Ratio: ${ratioText(src.width, src.height)}`,
         outputRatioText: `Output Ratio: ${ratioText(outW, outH)}`,
@@ -294,6 +294,13 @@ function makeSplitDisplay() {
     Object.assign(caption.style, {font: "11px/1.2 sans-serif", color: "#d2d8e0", textAlign: "center"});
     left.append(image,caption);
 
+    // In Classic, the custom preview is a DOM widget over the canvas.
+    // A pointer-transparent preview cannot itself receive external file drops.
+    // Enable drops only over the left/image portion, without affecting the
+    // information panel, canvas interactions, or Nodes 2.0's native preview.
+    left.style.pointerEvents = "auto";
+    left.style.cursor = "default";
+
     const right = document.createElement("div");
     Object.assign(right.style, {
         width: "100%", height: "100%", minWidth: "0", display: "flex",
@@ -310,6 +317,53 @@ function makeSplitDisplay() {
     right.appendChild(panel);
     host.append(left,right);
     return {host,left,right,image,caption,panel};
+}
+
+// Upload dropped files through ComfyUI's standard input-image endpoint.
+// Avoid forwarding the drop to the canvas, which may otherwise load a workflow.
+function installClassicPreviewDrop(node) {
+    const target = node.ailSplitDisplay?.left;
+    if (!target || target.dataset.ailDropInstalled) return;
+    target.dataset.ailDropInstalled = "1";
+    const isImageFile = (file) => !!file &&
+        (file.type?.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp|tiff?)$/i.test(file.name || ""));
+
+    target.addEventListener("dragover", (event) => {
+        if (isNodes2Enabled()) return;
+        if (!Array.from(event.dataTransfer?.items || []).some(item => item.kind === "file")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.dataTransfer.dropEffect = "copy";
+    });
+    target.addEventListener("drop", async (event) => {
+        if (isNodes2Enabled()) return;
+        const files = Array.from(event.dataTransfer?.files || []);
+        if (!files.length || !isImageFile(files[0])) return; // Preserve core behaviour for other drops.
+        event.preventDefault();
+        event.stopPropagation();
+        const imageWidget = node.widgets?.find(w => w.name === "image");
+        if (!imageWidget) return;
+        try {
+            const body = new FormData();
+            body.append("image", files[0]);
+            body.append("type", "input");
+            body.append("overwrite", "false");
+            const response = await api.fetchApi("/upload/image", {method: "POST", body});
+            if (!response.ok) throw new Error(`Upload failed: HTTP ${response.status}`);
+            const result = await response.json();
+            if (!result?.name) throw new Error("Image upload returned no filename");
+            const name = result.subfolder ? `${result.subfolder}/${result.name}` : result.name;
+            const choices = imageWidget.options?.values;
+            if (Array.isArray(choices) && !choices.includes(name)) choices.push(name);
+            imageWidget.value = name;
+            imageWidget.callback?.(name);
+            await loadDims(node);
+            node.setDirtyCanvas?.(true, true);
+        } catch (error) {
+            console.error("Advanced Image Loader: preview image drop failed", error);
+            window.alert?.(`Advanced Image Loader could not upload the image: ${error.message}`);
+        }
+    });
 }
 
 function hideBuiltInPreviewWidget(node) {
@@ -473,7 +527,7 @@ function syncSplitDisplay(node) {
 }
 
 app.registerExtension({
-    name: "Gibster.AdvancedImageLoader.v1_0_0",
+    name: "Gibster.AdvancedImageLoader.v1_0_1",
     async beforeRegisterNodeDef(nodeType, nodeData) {
         if (nodeData.name !== "AdvancedImageLoader") return;
 
@@ -519,6 +573,7 @@ app.registerExtension({
             // It is intentionally placed after the standard controls.
             if (typeof this.addDOMWidget === "function") {
                 this.ailSplitDisplay = makeSplitDisplay();
+                installClassicPreviewDrop(this);
                 this.ailSplitWidget = this.addDOMWidget(
                     "ail_split_preview_information", "ail_split_display", this.ailSplitDisplay.host,
                     {
